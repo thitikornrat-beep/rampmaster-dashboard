@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ramp Master Performance Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root {
+  --bg:#071626;
+  --card:#0e2540;
+  --card2:#12345a;
+  --text:#eef6ff;
+  --muted:#9fb8d3;
+  --accent:#36a3ff;
+  --good:#34d399;
+  --warn:#fbbf24;
+  --bad:#fb7185;
+}
+* { box-sizing: border-box; }
+body {
+  margin:0;
+  font-family: Arial, Helvetica, sans-serif;
+  background: linear-gradient(135deg, #06111f, #0a1f35 55%, #102b4a);
+  color: var(--text);
+}
+.header {
+  padding: 28px 32px 14px;
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-end;
+  gap:16px;
+}
+.header h1 { margin:0; font-size:28px; letter-spacing:.3px; }
+.header p { margin:8px 0 0; color:var(--muted); }
+.badge { background:#113a63; border:1px solid #245b91; padding:8px 12px; border-radius:999px; color:#d9efff; font-size:13px; }
+.container { padding:18px 32px 40px; }
+.kpis { display:grid; grid-template-columns: repeat(6, 1fr); gap:14px; }
+.card {
+  background: rgba(14,37,64,.92);
+  border:1px solid rgba(86,150,210,.22);
+  border-radius:18px;
+  padding:18px;
+  box-shadow:0 10px 30px rgba(0,0,0,.18);
+}
+.kpi-title { color:var(--muted); font-size:13px; margin-bottom:10px; }
+.kpi-value { font-size:30px; font-weight:800; }
+.kpi-sub { color:var(--muted); font-size:12px; margin-top:6px; }
+.grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:16px; }
+.wide { grid-column: span 2; }
+canvas { max-height: 340px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { padding:10px 8px; border-bottom:1px solid rgba(255,255,255,.08); text-align:left; }
+th { color:#b7d7f5; font-weight:700; }
+td.num { text-align:right; }
+.footer { color:var(--muted); text-align:center; padding:20px; font-size:12px; }
+@media (max-width: 1100px) {
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  .grid { grid-template-columns:1fr; }
+  .wide { grid-column: span 1; }
+}
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>Ramp Master Performance Dashboard</h1>
+    <p>Public web dashboard generated from Ramp Master Performance data</p>
+  </div>
+  <div class="badge">Thai Lion Air • Executive View</div>
+</div>
+
+<div class="container">
+  <section class="kpis">
+    <div class="card"><div class="kpi-title">Total Flights</div><div class="kpi-value" id="totalFlights"></div><div class="kpi-sub">All assessed flights</div></div>
+    <div class="card"><div class="kpi-title">On-Time Flights</div><div class="kpi-value" id="ontimeFlights"></div><div class="kpi-sub">No delay condition</div></div>
+    <div class="card"><div class="kpi-title">Delay Flights</div><div class="kpi-value" id="delayFlights"></div><div class="kpi-sub">Delay reason / delay gap</div></div>
+    <div class="card"><div class="kpi-title">On-Time %</div><div class="kpi-value" id="ontimePct"></div><div class="kpi-sub">Performance rate</div></div>
+    <div class="card"><div class="kpi-title">Avg Ground Time</div><div class="kpi-value" id="avgGroundTime"></div><div class="kpi-sub">Minutes</div></div>
+    <div class="card"><div class="kpi-title">TAT Achieved %</div><div class="kpi-value" id="tatPct"></div><div class="kpi-sub">Based on current logic</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><canvas id="delayReasonChart"></canvas></div>
+    <div class="card"><canvas id="delayCodeChart"></canvas></div>
+    <div class="card wide"><canvas id="dailyTrendChart"></canvas></div>
+    <div class="card"><canvas id="routeChart"></canvas></div>
+    <div class="card">
+      <h3 style="margin-top:0">Ramp Master Ranking</h3>
+      <table>
+        <thead><tr><th>Ramp Master / ID</th><th class="num">Flights</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">TAT %</th></tr></thead>
+        <tbody id="officerTable"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="footer">Generated dashboard file • Can be hosted on Google Sites, internal server, or any static web host.</div>
+
+<script>
+const DATA = {"kpi": {"totalFlights": 343, "delayFlights": 119, "ontimeFlights": 224, "ontimePct": 65.3, "avgGroundTime": 180.7, "tatPct": 74.1}, "topReasons": [["ATC CONGESTION", 7], ["SET NEW ETD", 6], ["A/P FAC REMOTE BAY", 5], ["HEAVY RAIN", 4], ["REMOTE BAY", 3], ["ATC", 2], ["GROUND TRAFFIC", 2], ["AWAITING TOWING", 2], ["STBY", 2], ["LATE ARR", 2]], "topRoutes": [["DMK-HKT", 42], ["DMK-HDY", 37], ["DMK-CNX", 32], ["DMK-NST", 24], ["DMK-KBV", 16], ["DMK-URT", 16], ["DMK-CEI", 16], ["DMK-UTH", 14], ["DMK-KKC", 14], ["DMK-KOP", 8]], "topCodes": [["81", 30], ["87", 27], ["15", 20], ["96", 18], ["89", 16], ["71", 13], ["66", 11], ["41", 6], ["34", 4], ["36", 4]], "officers": [{"name": "TL258244", "total": 18, "ontime": 12, "delay": 6, "ontimePct": 66.7, "tatPct": 66.7}, {"name": "TL247626", "total": 18, "ontime": 12, "delay": 6, "ontimePct": 66.7, "tatPct": 72.2}, {"name": "TL247541", "total": 14, "ontime": 8, "delay": 6, "ontimePct": 57.1, "tatPct": 64.3}, {"name": "TL269307", "total": 13, "ontime": 9, "delay": 4, "ontimePct": 69.2, "tatPct": 69.2}, {"name": "TL258088", "total": 13, "ontime": 5, "delay": 8, "ontimePct": 38.5, "tatPct": 46.2}, {"name": "TL258255", "total": 12, "ontime": 11, "delay": 1, "ontimePct": 91.7, "tatPct": 91.7}, {"name": "TL247625", "total": 12, "ontime": 8, "delay": 4, "ontimePct": 66.7, "tatPct": 66.7}, {"name": "TL247540", "total": 12, "ontime": 8, "delay": 4, "ontimePct": 66.7, "tatPct": 75.0}, {"name": "TL258937", "total": 12, "ontime": 7, "delay": 5, "ontimePct": 58.3, "tatPct": 75.0}, {"name": "TL258182", "total": 11, "ontime": 7, "delay": 4, "ontimePct": 63.6, "tatPct": 63.6}, {"name": "TL259242", "total": 10, "ontime": 9, "delay": 1, "ontimePct": 90.0, "tatPct": 100.0}, {"name": "TL247708", "total": 10, "ontime": 7, "delay": 3, "ontimePct": 70.0, "tatPct": 70.0}, {"name": "TL259241", "total": 10, "ontime": 7, "delay": 3, "ontimePct": 70.0, "tatPct": 70.0}, {"name": "TL247627", "total": 9, "ontime": 7, "delay": 2, "ontimePct": 77.8, "tatPct": 77.8}, {"name": "TL258181", "total": 9, "ontime": 7, "delay": 2, "ontimePct": 77.8, "tatPct": 88.9}, {"name": "TL258784", "total": 9, "ontime": 6, "delay": 3, "ontimePct": 66.7, "tatPct": 77.8}, {"name": "TL258184", "total": 9, "ontime": 5, "delay": 4, "ontimePct": 55.6, "tatPct": 77.8}, {"name": "TL258254", "total": 8, "ontime": 7, "delay": 1, "ontimePct": 87.5, "tatPct": 87.5}, {"name": "TL247608", "total": 7, "ontime": 6, "delay": 1, "ontimePct": 85.7, "tatPct": 85.7}, {"name": "TL269553", "total": 7, "ontime": 4, "delay": 3, "ontimePct": 57.1, "tatPct": 71.4}], "dailyLabels": ["01-May-26", "02-May-26", "03-May-26", "04-May-26"], "dailyTotal": [87, 81, 86, 89], "dailyDelay": [42, 18, 19, 40]};
+
+document.getElementById("totalFlights").textContent = DATA.kpi.totalFlights;
+document.getElementById("ontimeFlights").textContent = DATA.kpi.ontimeFlights;
+document.getElementById("delayFlights").textContent = DATA.kpi.delayFlights;
+document.getElementById("ontimePct").textContent = DATA.kpi.ontimePct + "%";
+document.getElementById("avgGroundTime").textContent = DATA.kpi.avgGroundTime;
+document.getElementById("tatPct").textContent = DATA.kpi.tatPct + "%";
+
+function makeChart(id, type, labels, values, title) {
+  new Chart(document.getElementById(id), {
+    type,
+    data: {
+      labels,
+      datasets: [{ label: title, data: values, borderWidth: 2 }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: "#dcecff" } },
+        title: { display: true, text: title, color: "#ffffff", font: { size: 16 } }
+      },
+      scales: type === "pie" ? {} : {
+        x: { ticks: { color: "#b7d7f5" }, grid: { color: "rgba(255,255,255,.08)" } },
+        y: { ticks: { color: "#b7d7f5" }, grid: { color: "rgba(255,255,255,.08)" } }
+      }
+    }
+  });
+}
+
+makeChart("delayReasonChart", "bar", DATA.topReasons.map(x=>x[0]), DATA.topReasons.map(x=>x[1]), "Top Delay Reasons");
+makeChart("delayCodeChart", "pie", DATA.topCodes.map(x=>"Code " + x[0]), DATA.topCodes.map(x=>x[1]), "Top Delay Codes");
+makeChart("routeChart", "bar", DATA.topRoutes.map(x=>x[0]), DATA.topRoutes.map(x=>x[1]), "Top Routes by Flights");
+
+new Chart(document.getElementById("dailyTrendChart"), {
+  type: "line",
+  data: {
+    labels: DATA.dailyLabels,
+    datasets: [
+      { label: "Total Flights", data: DATA.dailyTotal, borderWidth: 2, tension: .35 },
+      { label: "Delay Flights", data: DATA.dailyDelay, borderWidth: 2, tension: .35 }
+    ]
+  },
+  options: {
+    responsive:true,
+    plugins: {
+      legend: { labels: { color: "#dcecff" } },
+      title: { display:true, text:"Daily Flight / Delay Trend", color:"#ffffff", font:{ size:16 } }
+    },
+    scales: {
+      x: { ticks: { color: "#b7d7f5" }, grid: { color:"rgba(255,255,255,.08)" } },
+      y: { ticks: { color: "#b7d7f5" }, grid: { color:"rgba(255,255,255,.08)" } }
+    }
+  }
+});
+
+const tbody = document.getElementById("officerTable");
+DATA.officers.forEach(o => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${o.name}</td><td class="num">${o.total}</td><td class="num">${o.ontimePct}%</td><td class="num">${o.delay}</td><td class="num">${o.tatPct}%</td>`;
+  tbody.appendChild(tr);
+});
+</script>
+</body>
+</html>
